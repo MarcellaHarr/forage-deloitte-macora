@@ -1,0 +1,16 @@
+# Forage data: not public data
+data/
+
+# Local-only images: not used or uploaded
+images/local/
+
+# macOS metadata
+.DS_Store
+
+# R session files
+.Rhistory
+.RData
+
+# Quarto render outputs
+scripts/*.html
+scripts/*_files/
