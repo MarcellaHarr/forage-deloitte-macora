@@ -144,6 +144,14 @@ process_dataframe <- function(dataset) {
           fixed = TRUE
         ) %>%
 
+        #== spaces to underscores ==
+        gsub(
+          " ",
+          "_",
+          x = .,
+          fixed = TRUE
+        ) %>%
+
         #== split camelCase ==
         gsub(
           "([a-z])([A-Z])",
