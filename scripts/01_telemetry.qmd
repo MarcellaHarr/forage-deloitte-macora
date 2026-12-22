@@ -21,7 +21,7 @@ nocite: |
   @Mller2025, @Layton2024, @Naidoo2020, @Prabhakaran2026b,
   @Prabhakaran2026c, @Confusius2022, @Boerman2019, @Brydon2020,
   @Mock2022, @Silge2022, @ForageDeloitte, @Iannone2026, @Xie2026,
-  @Allaire2026, @Sievert2026, @Cheng2025, @Irizarry2011, @Mock2026,
+  @Allaire2026, @Sievert2026, @Cheng2025, @Mock2026,
   @TheRGraphGallery2025, @CASRAIEditorialBoard2026, @Wickham2026a
 csl: ../citation/apa-numeric-superscript-brackets.csl
 execute:
@@ -51,6 +51,8 @@ What is the biggest cause of interruptions on the assembly line?
 
 ## Setup
 
+::: {.content-hidden when-profile="book"}
+
 First, I'll set **R** to print numbers in full decimal form instead of scientific notation so that they're easier to read.
 
 ### Scientific notations
@@ -68,6 +70,8 @@ options(
 ```
 
 This doesn't print anything, but from here on, large numbers like the timestamps will show in full.
+
+:::
 
 ### Load packages
 
@@ -99,6 +103,8 @@ library(sessioninfo)
 
 The packages loaded without any messages, since I've hidden them to keep the script tidy.
 
+::: {.content-hidden when-profile="book"}
+
 ### Load utils.R
 
 But first, I'll load the **utils.R** file, which holds my custom plot theme and helper functions that'll be used throughout this script.
@@ -114,6 +120,8 @@ source(
   )
 )
 ```
+
+:::
 
 ### Load data
 
@@ -135,11 +143,13 @@ telemetry_df %>%
   dim()
 ```
 
-From the results, we that the data loaded successfully, and has **160,704** records and **10** columns.
+From the results, we see that the data loaded successfully, and has **160,704** records and **10** columns.
 
 <br>
 
 ## Housekeeping
+
+::: {.content-hidden when-profile="book"}
 
 ### Normalize features w/periods
 
@@ -212,7 +222,11 @@ telemetry_df %>%
 
 The conversion worked, and the timestamps now read as dates and times, from *April 30, 2021 at 21:00* to *May 9, 2021 at 20:50 UTC*.
 
+:::
+
 ### Sanity check
+
+::: {.content-hidden when-profile="book"}
 
 The brief says each machine sends a message every **10 minutes**, so I'll check the time gap between one machine's timestamps to confirm the unit.
 
@@ -273,6 +287,8 @@ telemetry_df$timestamp_converted %>%
 
 Both checks return *integer(0)*, which means no rows came back as missing, so every row has a timestamp before and after the conversion.
 
+:::
+
 The converted range covers only about <u>9 days</u>, so I'll count the number of distinct timestamps overall and per machine to see how much time the data actually covers.
 
 ```{r confirm-finding}
@@ -325,9 +341,11 @@ telemetry_df %>%
 
 There are **1,296** distinct timestamps, which is <u>9 days of 144 messages</u> each. Every <u>machine and timestamp</u> pair appears exactly **31** times, so each machine's timestamps only cover one day, repeated 31 times *(144 × 31 = 4,464 messages)*. This means the timestamps can't show when in May a breakdown happened. I'll follow the brief and treat the data as *May 2021*, and measure downtime by counting messages instead of tracking it over time.
 
+::: {.content-hidden when-profile="book"}
+
 ### Drop column
 
-Since there are no *NAs* in the converted timestamp column. I 'll just delete the initial __timestamp column__, and keep __timestamp_converted__.
+Since there are no *NAs* in the converted timestamp column, it is safe to delete the initial __timestamp column__, and keep __timestamp_converted__.
 
 ```{r drop-timestamp}
 #| warning: true
@@ -349,7 +367,11 @@ The original **timestamp** column is gone, so the data still has **10** columns,
 
 <br>
 
+:::
+
 ## Analysis
+
+::: {.content-hidden when-profile="book"}
 
 ### Fields
 
@@ -390,6 +412,8 @@ telemetry_df %>%
 
 Most columns are text, **data_temperature** is an integer, and **timestamp_converted** is `POSIXct` from the conversion step I did earlier.
 
+:::
+
 ### Field row counts
 
 The job simulation brief says there are <u>4 factories with 9 machine types, each sending a message every 10 minutes for May 2021</u>. Before trusting the row count, I'll check that the data matches that: how many machines, factories, and device types there are, and whether every machine sent the same number of messages.
@@ -427,6 +451,8 @@ telemetry_df %>%
 The results show that there are 36 machines across 4 factories and 9 device types, and 36 is exactly 4 × 9. Every machine sent **4,464 messages**, which is the number of 10-minute messages in 31 days *(6 per hour × 24 hours × 31 days)*, so the counts match the brief's description of May 2021. Together that's 36 × 4,464 = **160,704 rows**, matching the dimensions exactly, so no machine is missing messages. 
 
 However, as the sanity check showed, each machine's timestamps only cover <u>one day repeated 31 times</u>, so these counts confirm the data is complete, but not which day each message was sent. I've set 160,704 as the expected row count in the `load_raw_data()` helper function.
+
+::: {.content-hidden when-profile="book"}
 
 ### Inspect the data
 
@@ -514,6 +540,8 @@ telemetry_df %>%
 ```
 
 Because this is a 50-row sample, it only shows part of the data. For example, data_status shows only one category, even though the full data includes unhealthy messages, so I'll check the status values in the full data next.
+
+:::
 
 ### Calculate
 
@@ -650,12 +678,14 @@ factory_downtime %>%
 To see the gap between the factories at a glance, I'll recreate my Tableau *"Down Time per Factory"* bar chart, sorted from most to least downtime.
 
 ```{r factory-chart}
-#| warning: true
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
 
 # Plot downtime per factory, and sort in descending order.
 
 #== downtime per factory chart ==
-factory_downtime %>%
+fig_1 <- factory_downtime %>%
   ggplot(
     aes(
       # (Prabhakaran, 2026c)
@@ -681,12 +711,38 @@ factory_downtime %>%
   labs(
     title = "Down Time per Factory",
     subtitle = "Minutes of potential downtime, May 2021",
+    caption = "Fig.1",
     x = NULL,
     y = "Downtime (minutes)"
   ) +
   theme_minimal() +
   ggplot_theme
+
+#== display figure 1 ==
+fig_1
 ```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-factory-chart}
+#| warning: true
+
+# Save the plot of the factory downtime.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_1.png"
+  ),
+  plot = fig_1,
+  width = 14,
+  height = 11
+)
+```
+
+:::
 
 The chart makes the split clear: *Seiko* and *Shenzhen* have much longer bars than *Meiyo* and *Berlin*, with *Seiko* just ahead. This is the same result as the *"Down Time per Factory"* chart in my Tableau dashboard, the one I made during the job simulation on **Forage**.
 
@@ -766,12 +822,14 @@ At *Seiko*, the *"LaserWelder"* accounts for all **480** minutes *(8 hours)* of 
 As with the factories, I'll show the same totals as a bar chart, recreating the *"Down Time per Device Type"* chart from my Tableau dashboard.
 
 ```{r device-chart}
-#| warning: true
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
 
 # Plot downtime per device, and sort in descending order.
 
 #== downtime per device type chart ==
-device_downtime %>%
+fig_2 <- device_downtime %>%
   mutate(
     top_device = downtime_min ==
       max(
@@ -810,7 +868,32 @@ device_downtime %>%
   ) +
   theme_minimal() +
   ggplot_theme
+
+#== display figure 2 ==
+fig_2
 ```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-device-chart}
+#| warning: true
+
+# Save the plot of the machine downtime.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_2.png"
+  ),
+  plot = fig_2,
+  width = 14,
+  height = 11
+)
+```
+
+:::
 
 The chart makes it clear: the *"LaserWelder"* is the only bar, so *Seiko's* downtime comes from one machine type. This matches the *"Down Time per Device Type"* chart in the Tableau dashboard.
 
@@ -871,12 +954,14 @@ Only <u>eight of the 36 machines</u> had any downtime. *Seiko's* _"LaserWelder"_
 To see all 36 machines at once, I'll show the same totals as a heatmap, with greener squares meaning more downtime.
 
 ```{r factory-device-heatmap}
-#| warning: true
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
 
-# Show the categories that have machine and device type failures.
+# Show the categories that have factory and machine type failures.
 
 #== downtime heatmap ==
-factory_device_downtime %>%
+fig_3 <- factory_device_downtime %>%
   ggplot(
     aes(
       x = location_factory,
@@ -919,7 +1004,32 @@ factory_device_downtime %>%
   ) +
   theme_minimal() +
   ggplot_theme
+
+#== display figure 3 ==
+fig_3
 ```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-factory-device-heatmap}
+#| warning: true
+
+# Save the plot of each category's machine and factory failures.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_3.png"
+  ),
+  plot = fig_3,
+  width = 14,
+  height = 11
+)
+```
+
+:::
 
 The heatmap shows downtime clustered in a few squares: **Seiko's LaserWelder** and **Shenzhen's LaserCutter** stand out, while most machines had none.
 
@@ -1076,6 +1186,8 @@ I'd recommend **Macora Industries** start by inspecting and servicing the laser 
 
 <br>
 
+::: {.content-hidden when-profile="book"}
+
 ## Miscellaneous
 
 ### Package versions
@@ -1125,3 +1237,5 @@ sessioninfo::session_info()
 ```
 
 <br>
+
+:::

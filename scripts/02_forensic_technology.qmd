@@ -32,7 +32,7 @@ execute:
 
 This section of the Deloitte Job Simulation focuses on the forensic technology team’s work with Macora Industries. Following internal complaints about gender pay inequality, the team is investigating pay fairness across the company’s four factories. Macora provided an equality table covering 37 job roles, with a score for each role. A score of 0 means men and women in that role are paid equally.
 
-My task is to add a column classifying each role by its distance from 0: scores of 10 or less are "Fair,"" scores of 20 or less are "Unfair,"" and higher scores are "Highly Discriminative." These classifications show which roles and locations have the most serious pay equality concerns.
+My task is to add a column classifying each role by its distance from 0: scores of 10 or less are "Fair," scores of 20 or less are "Unfair," and higher scores are "Highly Discriminative." These classifications show which roles and locations have the most serious pay equality concerns.
 
 This script recreates the classification I completed in Excel for the Forage job simulation, then examines where the most serious concerns are. It will also answer the client's question:
 
@@ -45,6 +45,8 @@ Which roles and locations have the most significant pay equality concerns?
 <br>
 
 ## Setup 
+
+::: {.content-hidden when-profile="book"}
 
 First, I'll tell **R** to print numbers in full decimal form instead of scientific notation. This will make them easier to read.
 
@@ -64,9 +66,11 @@ options(
 
 This doesn't print anything, but from now on, large numbers like timestamps will be shown in full.
 
+:::
+
 ### Load packages 
 
-Now I'll load the packages for this script. They will help me read the **JSON** file, clean up and reshape the data, work with dates, and make the tables and charts.
+Now I'll load the packages for this script. They will help me read the **Excel** file, clean up and make the tables and charts.
 
 
 ```{r loading-packages}
@@ -95,6 +99,8 @@ library(sessioninfo)
 
 I hid the package-loading messages to keep the script clean.
 
+::: {.content-hidden when-profile="book"}
+
 ### Load utils.R 
 
 Before loading this script, I'll load the **utils.R** file with my custom plot theme and helper functions.
@@ -111,6 +117,8 @@ source(
 )
 ```
 
+:::
+
 <br>
 
 ## The data 
@@ -119,7 +127,7 @@ I'm going to use my `load_raw_data()` helper function to load in the equality ta
 
 ### Load the data
 
-```{r load-raw-data}
+```{r load-data}
 #| warning: true
 
 # Load in the equality table.
@@ -131,7 +139,11 @@ equality_raw <- load_raw_data()
 equality_df <- equality_raw$equality
 ```
 
+The helper function confirmed that the data loaded, and I've saved the equality table as equality_df so I can work with it in the rest of the script.
+
 ### View data's dimensions
+
+Before looking at the values, I'll check the table's size to confirm it holds all 37 roles from the brief.
 
 ```{r data-dimensions}
 #| warning: true
@@ -157,6 +169,10 @@ equality_df %>%
     subtitle = md("*(records, columns)*")
   )
 ```
+
+The table has 37 rows and 4 columns, so every role in the brief is there, one row per role at each factory.
+
+::: {.content-hidden when-profile="book"}
 
 ### View data's metadata
 
@@ -232,6 +248,8 @@ equality_df %>%
 ```
 
 From the table we see that **"factory"** and **"job_role"** are text, while **"equality_score"** is stored as a number (double), so it can be used in calculations. Fortunately, none of these three columns has missing values, however, the **"equality_class"** column is empty, with all **37** values missing, so **R** reads it as logical. That's the column I'll fill in with each role's classification.
+
+:::
 
 <br>
 
@@ -424,12 +442,14 @@ The pattern is clear by level. The six management roles, from **"C-Level"** down
 To see every score at once, I'll plot each role's score at each factory around the ideal of 0, with lines at the *"Fair"* and *"Unfair"* thresholds, so it's easy to see how far each role is from equal pay and in which direction.
 
 ```{r score-chart}
-#| warning: true
+#| warning: false
+#| fig-width: 14
+#| fig-height: 10
 
 # Plot each role's score by factory, with threshold lines.
 
 #== equality score chart ==
-equality_df %>%
+equality_score_plot <- equality_df %>%
   ggplot(
     aes(
       x = equality_score,
@@ -476,7 +496,32 @@ equality_df %>%
   ) +
   theme_minimal() +
   ggplot_theme
+
+#== display figure 4 ==
+equality_score_plot
 ```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-score-chart}
+#| warning: true
+
+# Save the plot of each roles score per factory.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_4.png"
+  ),
+  plot = equality_score_plot,
+  width = 14,
+  height = 10
+)
+```
+
+:::
 
 Almost every point sits to the left of 0, and none reach past +10, so where a pay gap exists, it leans the same way at every factory. In each panel, the management roles are furthest from 0, while the engineering roles cluster close to it. Berlin is the only factory with no point outside the outermost dashed lines. However, Meiyo and Seiko each have three *"Highly Discriminative"*.
 
@@ -493,6 +538,8 @@ It's worth noting that the data has several limitations. Each role at each facto
 I recommend that Macora begin by reviewing the 7 *"Highly Discriminative"* roles, focusing first on management at Meiyo and Seiko and including Meiyo's *"Operational Support"* as the one non-management case. To measure the gaps accurately, I would also request salary and headcount data by gender for each role. A follow-up analysis could then show how many employees are affected and by how much.
 
 <br>
+
+::: {.content-hidden when-profile="book"}
 
 ## Miscellaneous
 
@@ -543,3 +590,5 @@ sessioninfo::session_info()
 ```
 
 <br>
+
+:::
