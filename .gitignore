@@ -14,3 +14,9 @@ images/local/
 # Quarto render outputs
 scripts/*.html
 scripts/*_files/
+
+# Quarto book build files
+book/_book/
+book/_freeze/
+book/_telemetry.qmd
+book/_forensic.qmd
