@@ -1,0 +1,1241 @@
+---
+title: "Task 1: Telemetry Downtime Analysis"
+author: "Marcella Harris"
+date: "`r Sys.Date()`"
+format:
+  html:
+    theme:
+        light: [lux, ../styles/custom_styles.scss]
+        dark: slate
+    highlight:
+        dark: arrow
+    code-block-bg: true
+    code-block-border-left: "#e9b197"
+    toc: true
+    toc-depth: 3
+bibliography: ../citation/references.bib
+nocite: |
+  @QuartoCodeBlocks, @Irizarry2011, @Prabhakaran2026a,
+  @AndersonEnd, @Ooms2025, @Wickham2026b, @Wickham2025a, 
+  @Spinu2026, @Wickham2026c, @Wickham2025b, @Wickham2025c,
+  @Mller2025, @Layton2024, @Naidoo2020, @Prabhakaran2026b,
+  @Prabhakaran2026c, @Confusius2022, @Boerman2019, @Brydon2020,
+  @Mock2022, @Silge2022, @ForageDeloitte, @Iannone2026, @Xie2026,
+  @Allaire2026, @Sievert2026, @Cheng2025, @Mock2026,
+  @TheRGraphGallery2025, @CASRAIEditorialBoard2026, @Wickham2026a
+csl: ../citation/apa-numeric-superscript-brackets.csl
+execute:
+  echo: true
+---
+
+<br>
+
+<br>
+
+**Deloitte Australia** has a client named **Macora Industries** that has been experiencing interruptions on their assembly lines for all four of their production facilities. Macora has sent over a month's worth of telemetry data from their industrial Internet of Things (IoT) technology.
+
+This telemetry data was collected to answer two questions:
+
+1. In which location did machines break the most?
+2. What are the machines that broke most often in that location?
+
+This script recreates the Tableau analysis from the job simulation I did on Forage, and possibly goes one step further. This script will also answer the business problem:
+
+::: {.blockquote}
+What is the biggest cause of interruptions on the assembly line?
+
+<figcaption>-- *Macora Industries*</figcaption>
+:::
+
+<br>
+
+## Setup
+
+::: {.content-hidden when-profile="book"}
+
+First, I'll set **R** to print numbers in full decimal form instead of scientific notation so that they're easier to read.
+
+### Scientific notations
+
+```{r set-options}
+#| warning: true
+
+# Print values in decimal form instead of scientific notation.
+
+#== disable attributes ==
+options(
+  pillar.sigfig = 5,
+  scipen = 999
+)
+```
+
+This doesn't print anything, but from here on, large numbers like the timestamps will show in full.
+
+:::
+
+### Load packages
+
+I'll now load in this script's packages, which cover reading the **JSON** file, wrangling and reshaping the data, working with dates, and building the charts and tables.
+
+```{r loading-packages}
+#| echo: true
+#| output: false
+#| results: hide
+#| message: false
+#| warning: true
+
+# Load libraries.
+
+#== packages ==
+library(jsonlite)
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(gt)
+library(gtExtras)
+library(svglite)
+library(ggplot2)
+library(forcats)
+library(scales)
+library(here)
+library(sessioninfo)
+```
+
+The packages loaded without any messages, since I've hidden them to keep the script tidy.
+
+::: {.content-hidden when-profile="book"}
+
+### Load utils.R
+
+But first, I'll load the **utils.R** file, which holds my custom plot theme and helper functions that'll be used throughout this script.
+
+```{r load-utils-file}
+#| warning: true
+
+# Bring in the functions in from utils.R.
+source(
+  here::here(
+    "scripts",
+    "utils.R"
+  )
+)
+```
+
+:::
+
+### Load data
+
+I'm going to use the `load_raw_data()` helper function to load in the telemetry data, which the brief describes as one month of machine messages from *May 2021*.
+
+```{r load-raw-data}
+#| warning: true
+
+# Load in the telemetry data and view its dimensions.
+
+#== assign data load function ==
+raw_data <- load_raw_data()
+
+#== access the telemetry data ==
+telemetry_df <- raw_data$telemetry
+
+#== data's dimensions ==
+telemetry_df %>%
+  dim()
+```
+
+From the results, we see that the data loaded successfully, and has **160,704** records and **10** columns.
+
+<br>
+
+## Housekeeping
+
+::: {.content-hidden when-profile="book"}
+
+### Normalize features w/periods
+
+Now before I forget, I'll normalize the column names with my `process_dataframe()` helper function, so that they're all lowercase with underscores.
+
+```{r normalize-features}
+#| warning: true
+
+# Text normalize all the columns in the dataframe.
+
+#== normalize column names ==
+telemetry_df <- telemetry_df %>%
+  process_dataframe()
+
+#== check new names ==
+telemetry_df %>%
+  names()
+```
+
+Great! We can see that all **10** columns now follow the same lowercase snake_case style, such as **device_id**, **location_factory** and **data_status**.
+
+### Convert to datetime
+
+I'll convert **timestamp** into a datetime column. The values are in milliseconds, so I'll divide by 1,000 first because `as_datetime()` expects seconds.
+
+```{r view-timestamp}
+#| warning: true
+
+# View how the timestamp column's values look.
+
+#== view the column ==
+telemetry_df %>%
+  # (Layton, 2024)
+  dplyr::pull(
+    timestamp
+  ) %>%
+  head(10)
+```
+
+The timestamps are 13-digit numbers, such as **"1619816400000"**, and each one is 600,000 higher than the one before. A date in 2021 stored in seconds would only have 10 digits, so these look like milliseconds. I'll confirm the unit with a sanity check further down.
+
+Now that I've seen the raw values, I'll convert them, then check the full date range and view the first ten converted values.
+
+```{r convert-timestamp}
+#| warning: true
+
+# Convert timestamp from a numeric column to a datetime.
+
+#== convert to datetime ==
+telemetry_df <- telemetry_df %>%
+  mutate(
+    # (Naidoo, 2020)
+    timestamp_converted = lubridate::as_datetime(
+      timestamp / 1000
+    )
+  )
+
+#== check month + days ==
+telemetry_df$timestamp_converted %>%
+  range()
+
+#== display results ==
+telemetry_df %>%
+  # (Layton, 2024)
+  dplyr::pull(
+    timestamp_converted
+  ) %>%
+  head(10)
+```
+
+The conversion worked, and the timestamps now read as dates and times, from *April 30, 2021 at 21:00* to *May 9, 2021 at 20:50 UTC*.
+
+:::
+
+### Sanity check
+
+::: {.content-hidden when-profile="book"}
+
+The brief says each machine sends a message every **10 minutes**, so I'll check the time gap between one machine's timestamps to confirm the unit.
+
+```{r timestamp-gap}
+#| warning: true
+
+# Inspect what 10-minutes looks like in the timestamp column for a machine.
+
+#== gap between messages ==
+telemetry_df %>%
+  # (Confusius; user438383, 2022)
+  filter(
+    device_id ==
+      first(
+        device_id
+      )
+  ) %>%
+  arrange(timestamp) %>%
+  # (Prabhakaran, 2026)
+  mutate(
+    gap = timestamp -
+      dplyr::lag(
+        timestamp
+      )
+  ) %>%
+  count(gap) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("*Timestamp Gaps*")
+  )
+```
+
+The nonzero gap is **600,000**, which is **10 minutes** in milliseconds *(10 × 60 × 1,000)*. That confirms why I divided by 1,000 above. I also see **4,320** gaps of **0**, which means some timestamps repeat.
+
+Before I drop the original **timestamp** column, I'll check that neither column has missing values, so I know the conversion didn't lose anything.
+
+```{r check-NAs}
+#| warning: true
+
+# Check timestamp_converted has no Nas after conversion before dropping the timestamp column. nomissing-then-drop
+
+#== check initial column ==
+telemetry_df$timestamp %>%
+  # (Hargreaves, 2018)
+  {
+    is.na(.)
+  } %>%
+  which()
+
+#== check converted column ==
+telemetry_df$timestamp_converted %>%
+  # (Hargreaves, 2018)
+  {
+    is.na(.)
+  } %>%
+  which()
+```
+
+Both checks return *integer(0)*, which means no rows came back as missing, so every row has a timestamp before and after the conversion.
+
+:::
+
+The converted range covers only about <u>9 days</u>, so I'll count the number of distinct timestamps overall and per machine to see how much time the data actually covers.
+
+```{r confirm-finding}
+#| warning: true
+
+# Check the converted timestamps' repeated times.
+
+#== distinct timestamps ==
+telemetry_df %>%
+  summarise(
+    distinct_times = n_distinct(
+      timestamp
+    ),
+    # (Boerman, 2019)
+    first_time = min(
+      lubridate::as_datetime(
+        timestamp / 1000,
+        tz = "UTC"
+      )
+    ),
+    # (Boerman, 2019)
+    last_time = max(
+      lubridate::as_datetime(
+        timestamp / 1000,
+        tz = "UTC"
+      )
+    )
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Distinct Date & Time**")
+  )
+
+#== repeated rows per machine + time ==
+telemetry_df %>%
+  count(
+    device_id,
+    timestamp
+  ) %>%
+  count(
+    n,
+    name = "machine_time_pairs"
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Machine & Timestamps**"),
+    subtitle = md("*Repeated Rows*")
+  )
+```
+
+There are **1,296** distinct timestamps, which is <u>9 days of 144 messages</u> each. Every <u>machine and timestamp</u> pair appears exactly **31** times, so each machine's timestamps only cover one day, repeated 31 times *(144 × 31 = 4,464 messages)*. This means the timestamps can't show when in May a breakdown happened. I'll follow the brief and treat the data as *May 2021*, and measure downtime by counting messages instead of tracking it over time.
+
+::: {.content-hidden when-profile="book"}
+
+### Drop column
+
+Since there are no *NAs* in the converted timestamp column, it is safe to delete the initial __timestamp column__, and keep __timestamp_converted__.
+
+```{r drop-timestamp}
+#| warning: true
+
+# Drop the initial timestamp column.
+
+#== drop timestamp col ==
+telemetry_df <- telemetry_df %>%
+  select(
+    -timestamp
+  )
+
+#== display results ==
+telemetry_df %>%
+  names()
+```
+
+The original **timestamp** column is gone, so the data still has **10** columns, with **timestamp_converted** in its place.
+
+<br>
+
+:::
+
+## Analysis
+
+::: {.content-hidden when-profile="book"}
+
+### Fields
+
+However, before analysing anything, I'll list the columns to find the ones that hold the factory, the device type and the machine status, since those three fields answer both of Macora's questions.
+
+```{r column-list}
+#| warning: true
+
+# View the telemetry fields.
+
+#== col list ==
+col_fx <- column_list(
+  telemetry_df
+)
+
+#== access the telemetry columns ==
+telemetry_cols <- col_fx$telemetry_df_list
+
+#== data's columns ==
+telemetry_cols
+```
+
+Loading with *flatten = TRUE* turned the nested fields into regular columns, giving 10 in total. <u>Three of them answer Macora's questions:</u> **location_factory** holds the factory, **device_type** holds the machine type, and **data_status** holds the machine's status.
+
+### Field classes
+
+Next, I'll check each column's data type to make sure the values are stored in the format I'll need.
+
+```{r column-classes}
+#| warning: true
+
+# Check each fields type.
+
+#== output clean list ==
+telemetry_df %>%
+  sapply(class)
+```
+
+Most columns are text, **data_temperature** is an integer, and **timestamp_converted** is `POSIXct` from the conversion step I did earlier.
+
+:::
+
+### Field row counts
+
+The job simulation brief says there are <u>4 factories with 9 machine types, each sending a message every 10 minutes for May 2021</u>. Before trusting the row count, I'll check that the data matches that: how many machines, factories, and device types there are, and whether every machine sent the same number of messages.
+
+```{r row-check}
+#| warning: false
+
+# Checking the telemetry row counts.
+
+#== machines in the data ==
+telemetry_df %>%
+    summarise(
+        machines = n_distinct(device_id),
+        factories = n_distinct(location_factory),
+        device_types = n_distinct(device_type)
+    ) %>%
+    gt() %>%
+    gt::tab_header(
+        title = md("**Factories & Machines & Devices**"),
+        subtitle = md("*Row Counts*")
+    )
+
+#== messages per machine ==
+telemetry_df %>%
+    count(
+        device_id
+    ) %>%
+    distinct(n) %>%
+    gt() %>%
+    gt::tab_header(
+        title = md("**Distinct Machine Messages**")
+    )
+```
+
+The results show that there are 36 machines across 4 factories and 9 device types, and 36 is exactly 4 × 9. Every machine sent **4,464 messages**, which is the number of 10-minute messages in 31 days *(6 per hour × 24 hours × 31 days)*, so the counts match the brief's description of May 2021. Together that's 36 × 4,464 = **160,704 rows**, matching the dimensions exactly, so no machine is missing messages. 
+
+However, as the sanity check showed, each machine's timestamps only cover <u>one day repeated 31 times</u>, so these counts confirm the data is complete, but not which day each message was sent. I've set 160,704 as the expected row count in the `load_raw_data()` helper function.
+
+::: {.content-hidden when-profile="book"}
+
+### Inspect the data
+
+With the counts confirmed, I'll take a closer look at the data itself: its first and last rows, its structure, and a summary of every column.
+
+```{r head-data}
+#| warning: true
+
+# View the top five records of the data.
+
+#== display the results ==
+telemetry_df %>%
+  head(
+    n = 5
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Telemetry Data**"),
+    subtitle = md("*top 5 rows*")
+  ) %>%
+  gt::tab_options(
+    heading.align = "left"
+  )
+```
+
+Each row is a 10-minute message from a single machine, including its device, location, status, and temperature.
+
+```{r tail-data}
+#| warning: true
+
+# View the bottom five records of the data.
+
+#== display the results ==
+telemetry_df %>%
+  tail(
+    n = 5
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Telemetry Data**"),
+    subtitle = md("*bottom 5 rows*")
+  ) %>%
+  gt::tab_options(
+    heading.align = "left"
+  )
+```
+
+The last rows follow the same structure as the first, with no blank or broken values in these rows.
+
+Next, I'll use the `str()` to see the data's size and each column's type in one view.
+
+```{r compact-data}
+#| warning: true
+
+# View quickly the DF's type, size, and each object's values.
+
+#== display results ==
+telemetry_df %>%
+  str()
+```
+
+All columns now use snake_case names, and the date is stored as a proper date-time, so the data is ready for analysis.
+
+Finally, I'll build a summary table with small charts for each column, using a random sample of 50 rows so the table renders quickly.
+
+```{r summary-data}
+#| warning: true
+
+# View the data summary.
+
+#== reproduce the draw ==
+set.seed(20261206)
+
+#== display results ==
+telemetry_df %>%
+  # (CASRAI Editorial Board, 2026)
+  dplyr::slice_sample(
+    n = 50
+  ) %>%
+  # (The R Graph Gallery, 2025)
+  gtExtras::gt_plt_summary() %>%
+  gt::tab_header(
+    title = md("**Telemetry Summary Table**")
+  )
+```
+
+Because this is a 50-row sample, it only shows part of the data. For example, data_status shows only one category, even though the full data includes unhealthy messages, so I'll check the status values in the full data next.
+
+:::
+
+### Calculate
+
+Before calculating downtime, I'll check which status values the machines report and how often, so I know exactly what counts as *"unhealthy"*.
+
+```{r status-values}
+#| warning: true
+
+# Check the status labels for the "unhealthy" ones, and count them.
+
+#== status value counts ==
+telemetry_df %>%
+  count(
+    data_status
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Telemetry Status Labels**")
+  )
+```
+
+The table shows that the status column is clean. The **data_status** has two categories **healthy (160,601)** and **unhealthy (103)**, with no other spellings. 
+
+Fortunately, only about **0.06%** of messages are *"unhealthy"*, so the downtime is coming from a small number of events, which makes it worth finding out where they happen.
+
+Following the same rule I used in Tableau, I'll add a new column named, **downtime_min**, that gives each <u>unhealthy</u> message <u>10 minutes of downtime</u> and every <u>other message 0 minutes</u>.
+
+```{r calc-downtime}
+#| warning: true
+
+# Build a new column to calculate total downtimes.
+
+#== add downtime column ==
+telemetry_df <- telemetry_df %>%
+  # (Brydon, 2020)
+  mutate(
+    downtime_min = if_else(
+      data_status == "unhealthy",
+      10,
+      0
+    )
+  )
+
+#== total downtime ==
+telemetry_df %>%
+  summarise(
+    unhealthy_mssgs = sum(
+      downtime_min > 0
+    ),
+    total_downtime_min = sum(
+      downtime_min
+    )
+  ) %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    unhealthy_mssgs = "Unhealthy messages",
+    total_downtime_min = "Downtime (minutes)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Downtime for Each 'Unhealthy' Status**"),
+    subtitle = md("*unhealthy message = 10 minutes downtime*")
+  )
+```
+
+The results show that the **103** unhealthy messages add up to **1,030** minutes of potential downtime, about **17.2** hours, for *May 2021*.
+
+<br>
+
+## Question 1: 
+
+### Table
+
+To answer the first question, I'll sum the downtime for each factory and sort the factories from most to least.
+
+```{r factory-downtime}
+#| warning: true
+
+# Calculate the factory downtime, and then sort in descending order.
+
+#== downtime per factory ==
+factory_downtime <- telemetry_df %>%
+  summarise(
+    unhealthy_mssgs = sum(
+      downtime_min > 0
+    ),
+    downtime_min = sum(
+      downtime_min
+    ),
+    .by = location_factory
+  ) %>%
+  mutate(
+    top_factory = downtime_min ==
+      max(
+        downtime_min
+      )
+  ) %>%
+  mutate(
+    downtime_hr = round(
+      downtime_min / 60,
+      1
+    )
+  ) %>%
+  arrange(
+    desc(
+      downtime_min
+    )
+  )
+
+#== view table ==
+factory_downtime %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_hide(
+    top_factory
+  ) %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    location_factory = "Factory",
+    unhealthy_mssgs = "Unhealthy messages",
+    downtime_min = "Downtime (minutes)",
+    downtime_hr = "Downtime (hours)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Downtime per Factory**"),
+    subtitle = md("*May 2021*")
+  )
+```
+
+*Seiko* had the most downtime, with **480** minutes *(8 hours)* from <u>48 unhealthy messages</u>, followed by *Shenzhen* at **420** minutes *(7 hours)*. _Meiyo_ *(110 minutes)* and _Berlin_ *(20 minutes)* had far less. This matches my Tableau dashboard.
+
+### Chart
+
+To see the gap between the factories at a glance, I'll recreate my Tableau *"Down Time per Factory"* bar chart, sorted from most to least downtime.
+
+```{r factory-chart}
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
+
+# Plot downtime per factory, and sort in descending order.
+
+#== downtime per factory chart ==
+fig_1 <- factory_downtime %>%
+  ggplot(
+    aes(
+      # (Prabhakaran, 2026c)
+      x = fct_reorder(
+        location_factory,
+        downtime_min
+      ),
+      y = downtime_min,
+      fill = top_factory
+    )
+  ) +
+  geom_col() +
+  scale_fill_manual(
+    values = c(
+      "TRUE" = "#7ebd01",
+      "FALSE" = "grey70"
+    )
+  ) +
+  guides(
+    fill = "none"
+  ) +
+  coord_flip() +
+  labs(
+    title = "Down Time per Factory",
+    subtitle = "Minutes of potential downtime, May 2021",
+    caption = "Fig.1",
+    x = NULL,
+    y = "Downtime (minutes)"
+  ) +
+  theme_minimal() +
+  ggplot_theme
+
+#== display figure 1 ==
+fig_1
+```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-factory-chart}
+#| warning: true
+
+# Save the plot of the factory downtime.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_1.png"
+  ),
+  plot = fig_1,
+  width = 14,
+  height = 11
+)
+```
+
+:::
+
+The chart makes the split clear: *Seiko* and *Shenzhen* have much longer bars than *Meiyo* and *Berlin*, with *Seiko* just ahead. This is the same result as the *"Down Time per Factory"* chart in my Tableau dashboard, the one I made during the job simulation on **Forage**.
+
+<br>
+
+## Question 2:
+
+### Table 
+
+To answer the second question, I'll take the factory with the most downtime from the first question and total its downtime by device type.
+
+```{r device-downtime}
+#| warning: true
+
+# Calculate the device downtime, and then sort in descending order.
+
+#== top factory ==
+top_factory <- factory_downtime %>%
+  # (Silge, 2022)
+  slice_max(
+    downtime_min,
+    n = 1
+  ) %>%
+  # (Silge, 2022; Layton, 2024)
+  dplyr::pull(
+    location_factory
+  )
+
+#== downtime per device type ==
+device_downtime <- telemetry_df %>%
+  filter(
+    location_factory == top_factory
+  ) %>%
+  summarise(
+    unhealthy_mssgs = sum(
+      downtime_min > 0
+    ),
+    downtime_min = sum(
+      downtime_min
+    ),
+    .by = device_type
+  ) %>%
+  mutate(
+    downtime_hr = round(
+      downtime_min / 60,
+      1
+    )
+  ) %>%
+  arrange(
+    desc(
+      downtime_min
+    )
+  )
+
+#== view table ==
+device_downtime %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    device_type = "Device type",
+    unhealthy_mssgs = "Unhealthy messages",
+    downtime_min = "Downtime (minutes)",
+    downtime_hr = "Downtime (hours)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Downtime per Device Type**"),
+    subtitle = md(
+      paste0("*", top_factory, ", May 2021*")
+    )
+  )
+```
+
+At *Seiko*, the *"LaserWelder"* accounts for all **480** minutes *(8 hours)* of downtime from <u>48 unhealthy messages</u>. None of the other eight machines reported a single unhealthy status.
+
+### Chart
+
+As with the factories, I'll show the same totals as a bar chart, recreating the *"Down Time per Device Type"* chart from my Tableau dashboard.
+
+```{r device-chart}
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
+
+# Plot downtime per device, and sort in descending order.
+
+#== downtime per device type chart ==
+fig_2 <- device_downtime %>%
+  mutate(
+    top_device = downtime_min ==
+      max(
+        downtime_min
+      )
+  ) %>%
+  ggplot(
+    aes(
+      # (Prabhakaran, 2026c)
+      x = fct_reorder(
+        device_type,
+        downtime_min
+      ),
+      y = downtime_min,
+      fill = top_device
+    )
+  ) +
+  geom_col() +
+  coord_flip() +
+  scale_fill_manual(
+    values = c(
+      "TRUE" = "#7ebd01",
+      "FALSE" = "grey70"
+    ),
+    guide = "none"
+  ) +
+  labs(
+    title = "Down Time per Device Type",
+    subtitle = paste0(
+      "Minutes of potential downtime at ",
+      top_factory,
+      ", May 2021"
+    ),
+    x = NULL,
+    y = "Downtime (minutes)"
+  ) +
+  theme_minimal() +
+  ggplot_theme
+
+#== display figure 2 ==
+fig_2
+```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-device-chart}
+#| warning: true
+
+# Save the plot of the machine downtime.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_2.png"
+  ),
+  plot = fig_2,
+  width = 14,
+  height = 11
+)
+```
+
+:::
+
+The chart makes it clear: the *"LaserWelder"* is the only bar, so *Seiko's* downtime comes from one machine type. This matches the *"Down Time per Device Type"* chart in the Tableau dashboard.
+
+<br>
+
+## Going beyond
+
+Going beyond the two questions, I'll total the downtime for every machine in all four factories, to see whether the *LaserWelder's* problem is limited to *Seiko*.
+
+### Table 
+
+```{r factory-device-downtime}
+#| warning: true
+
+# Inspect all machines to see if the issue is with Seiko or is company-wide.
+
+#== downtime/factory + device ==
+factory_device_downtime <- telemetry_df %>%
+  summarise(
+    unhealthy_mssgs = sum(
+      downtime_min > 0
+    ),
+    downtime_min = sum(
+      downtime_min
+    ),
+    .by = c(
+      location_factory,
+      device_type
+    )
+  )
+
+#== view machines with downtime ==
+factory_device_downtime %>%
+  filter(
+    downtime_min > 0
+  ) %>%
+  arrange(
+    desc(downtime_min)
+  ) %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    location_factory = "Factory",
+    device_type = "Device type",
+    unhealthy_mssgs = "Unhealthy messages",
+    downtime_min = "Downtime (minutes)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Machines with Downtime**"),
+    subtitle = md("*All Factories of May 2021*")
+  )
+```
+
+Only <u>eight of the 36 machines</u> had any downtime. *Seiko's* _"LaserWelder"_ leads with **480** minutes, but the *"LaserCutter"* appears twice, at *Shenzhen* *(390)* and *Meiyo* *(40)*, for **430** minutes in total.
+
+### Chart
+
+To see all 36 machines at once, I'll show the same totals as a heatmap, with greener squares meaning more downtime.
+
+```{r factory-device-heatmap}
+#| warning: false
+#| fig-width: 14
+#| fig-height: 11
+
+# Show the categories that have factory and machine type failures.
+
+#== downtime heatmap ==
+fig_3 <- factory_device_downtime %>%
+  ggplot(
+    aes(
+      x = location_factory,
+      # (Prabhakaran, 2026c)
+      y = fct_reorder(
+        device_type,
+        downtime_min,
+        .fun = sum
+      ),
+      fill = downtime_min
+    )
+  ) +
+  geom_tile(
+    color = "white"
+  ) +
+  geom_text(
+    aes(
+      # (Brydon, 2020)
+      label = if_else(
+        downtime_min > 0,
+        as.character(
+          downtime_min
+        ),
+        ""
+      )
+    ),
+    color = "grey15",
+    fontface = "bold"
+  ) +
+  scale_fill_gradient(
+    low = "grey95",
+    high = "#7ebd01",
+    name = "Downtime\n(minutes)"
+  ) +
+  labs(
+    title = "Downtime by Factory and Device Type",
+    subtitle = "Minutes of potential downtime, May 2021",
+    x = NULL,
+    y = NULL
+  ) +
+  theme_minimal() +
+  ggplot_theme
+
+#== display figure 3 ==
+fig_3
+```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-factory-device-heatmap}
+#| warning: true
+
+# Save the plot of each category's machine and factory failures.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_3.png"
+  ),
+  plot = fig_3,
+  width = 14,
+  height = 11
+)
+```
+
+:::
+
+The heatmap shows downtime clustered in a few squares: **Seiko's LaserWelder** and **Shenzhen's LaserCutter** stand out, while most machines had none.
+
+### Laser equipment
+
+Given that *"LaserWelder"* and *"LaserCutter"* keep ranking at the top, I'll group the machines into laser and non-laser categories and calculate what percentage of total downtime is caused by the laser machines.
+
+```{r laser-share}
+#| warning: true
+
+# Calculate the laser machines' share of all downtime.
+
+#== device type categories ==
+telemetry_df %>%
+  distinct(
+    device_type
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("*Device Type Categories*")
+  )
+
+#== laser v/s others ==
+laser_pct <- factory_device_downtime %>%
+  mutate(
+    laser_machine = device_type %in%
+      c(
+        "LaserWelder",
+        "LaserCutter"
+      )
+  ) %>%
+  summarise(
+    downtime_min = sum(
+      downtime_min
+    ),
+    .by = laser_machine
+  ) %>%
+  mutate(
+    share_pct = round(
+      downtime_min /
+        sum(
+          downtime_min
+        ) *
+        100,
+      1
+    )
+  )
+
+#== display results ==
+laser_pct %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    laser_machine = "Laser machine",
+    downtime_min = "Downtime (minutes)",
+    share_pct = "Share of downtime (%)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Laser v/s Non-Laser Machines**"),
+    subtitle = md("*All Factories of May 2021*")
+  )
+```
+
+Laser machines accounted for **910** of the 1,030 downtime minutes *(88.3%)*. The other seven device types together accounted for **120** minutes *(11.7%)*. This shows that the primary source of interruptions is laser equipment across the company, specifically the *"LaserWelder"* at *Seiko* and the *"LaserCutters"* at *Shenzhen* and *Meiyo*, rather than a single factory or machine.
+
+### Temperature
+
+The telemetry also records each machine's temperature. I'll compare each machine against its own readings to determine whether it ran hotter during unhealthy periods involving downtime. Since the brief does not specify a temperature unit, I'll assume Celsius because all four factories are in countries that use it.
+
+```{r temp-by-status}
+#| warning: true
+
+# Compare each downtime machine's temperature when healthy v/s unhealthy.
+
+#== machines w/downtime ==
+downtime_machines <- telemetry_df %>%
+  filter(
+    data_status == "unhealthy"
+  ) %>%
+  distinct(
+    device_id
+  ) %>%
+  # (Layton, 2024)
+  dplyr::pull(
+    device_id
+  )
+
+#== temperature by status ==
+temp_by_status <- telemetry_df %>%
+  filter(
+    device_id %in% downtime_machines
+  ) %>%
+  summarise(
+    messages = n(),
+    avg_temp = round(
+      mean(data_temperature),
+      1
+    ),
+    max_temp = max(
+      data_temperature
+    ),
+    .by = c(
+      location_factory,
+      device_type,
+      data_status
+    )
+  ) %>%
+  arrange(
+    location_factory,
+    device_type,
+    data_status
+  )
+
+#== display results ==
+temp_by_status %>%
+  gt() %>%
+  # (Mock, 2022)
+  gt::cols_label(
+    location_factory = "Factory",
+    device_type = "Device type",
+    data_status = "Status",
+    messages = "Messages",
+    avg_temp = "Average temperature (°C, assumed)",
+    max_temp = "Highest temperature (°C, assumed)"
+  ) %>%
+  gt::tab_header(
+    title = md("**Temperature by Machine Status**"),
+    subtitle = md("*Machines w/downtime, May 2021*")
+  ) %>%
+  gt::tab_options(
+    heading.align = "left"
+  ) %>%
+  # (Mock, 2022)
+  gt::tab_source_note(
+    source_note = md(
+      "*Temperature units are assumed, since all four factories are in countries that use Celsius.*"
+    )
+  )
+```
+
+Temperature doesn't explain the downtime. When healthy, every machine averages 25.0 °C. The unhealthy averages are about the same or lower, between 23.0 and 25.2 °C, and Seiko's LaserWelder was actually slightly cooler when unhealthy (24.8 °C). Even the Furnace averages 25.0 °C, which looks more like room temperature than a furnace's. So this reading probably measures the surroundings, not the machine itself, and it can't tell us why the laser machines fail.
+
+<br>
+
+## Conclusion
+
+*Seiko* had the most downtime of the four factories, with **480** minutes *(8 hours)* from <u>48 unhealthy messages</u>, just ahead of *Shenzhen* at **420** minutes. All of *Seiko's* downtime came from a single machine type, the *"LaserWelder"*.
+
+**To answer Macora's question about the biggest cause of interruptions: it's laser equipment.** The *"LaserWelder"* and *"LaserCutter"* caused **910** of the 1,030 **downtime minutes** (88.3%) across *Seiko*, *Shenzhen* and *Meiyo*. The problem isn't limited to one factory; it's tied to one kind of machine.
+
+The data has limits. Each machine's timestamps cover only one day, repeated 31 times, so I couldn't track when breakdowns happened. The temperature readings stayed around 25 °C (assumed unit) for every machine with downtime, even the Furnace, so they don't explain the failures. And the telemetry only records whether a machine was healthy, not why it failed. 
+
+I'd recommend **Macora Industries** start by inspecting and servicing the laser machines, beginning with _Seiko's_ *"LaserWelder"* and _Shenzhen's_ *"LaserCutter,"* since they account for most of the downtime. I'd also ask _Daikibo's_ tech team to fix the repeated timestamps, confirm what the temperature sensor measures, and record a reason with each unhealthy status, so a future analysis can explain why the machines fail.
+
+<br>
+
+::: {.content-hidden when-profile="book"}
+
+## Miscellaneous
+
+### Package versions
+
+To make this script reproducible, I'll list the version of each package it uses.
+
+```{r telemetry-package-list}
+# Produce the package list that are included in this script.
+
+#== display package versions ==
+sapply(
+  c(
+    "jsonlite",
+    "dplyr",
+    "tidyr",
+    "lubridate",
+    "gt",
+    "gtExtras",
+    "svglite",
+    "ggplot2",
+    "forcats",
+    "scales",
+    "here",
+    "sessioninfo"
+  ),
+  function(p) {
+    as.character(
+      packageVersion(p)
+    )
+  }
+)
+```
+
+These are the versions this script was run with, which renv also records in renv.lock.
+
+<br>
+
+### Session
+
+Last, I'll print the session details, so anyone rerunning this script can compare their setup to mine.
+
+```{r telemetry-session}
+# View comprehensive script summary and metadata.
+
+#== enhanced method ==
+sessioninfo::session_info()
+```
+
+<br>
+
+:::

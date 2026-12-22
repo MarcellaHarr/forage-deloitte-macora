@@ -1,0 +1,594 @@
+---
+title: "Task 2: Forensic Technology"
+subtitle: "Investigate Unfair Pay"
+author: "Marcella Harris"
+date: "`r Sys.Date()`"
+format:
+  html:
+    theme:
+        light: [lux, ../styles/custom_styles.scss]
+        dark: slate
+    highlight:
+        dark: arrow
+    code-block-bg: true
+    code-block-border-left: "#e9b197"
+    toc: true
+    toc-depth: 3
+bibliography: ../citation/references.bib
+nocite: |
+  @QuartoCodeBlocks, @Ooms2025, @Wickham2026b, @Wickham2025a, 
+  @Spinu2026, @Wickham2026c, @Wickham2025b, @Wickham2025c,
+  @Mller2025, @ForageDeloitte, @Iannone2026, @Xie2026,
+  @Allaire2026, @Sievert2026, @Cheng2025, @Mock2026, @Wickham2026a,
+  @Riccardo2017, @nirgrahamuk2020, @Lettry2024, @Wickham2026d
+csl: ../citation/apa-numeric-superscript-brackets.csl
+execute:
+  echo: true
+---
+
+<br>
+
+<br>
+
+This section of the Deloitte Job Simulation focuses on the forensic technology team’s work with Macora Industries. Following internal complaints about gender pay inequality, the team is investigating pay fairness across the company’s four factories. Macora provided an equality table covering 37 job roles, with a score for each role. A score of 0 means men and women in that role are paid equally.
+
+My task is to add a column classifying each role by its distance from 0: scores of 10 or less are "Fair," scores of 20 or less are "Unfair," and higher scores are "Highly Discriminative." These classifications show which roles and locations have the most serious pay equality concerns.
+
+This script recreates the classification I completed in Excel for the Forage job simulation, then examines where the most serious concerns are. It will also answer the client's question:
+
+::: {.blockquote}
+Which roles and locations have the most significant pay equality concerns?
+
+<figcaption>-- *Macora Industries*</figcaption>
+:::
+
+<br>
+
+## Setup 
+
+::: {.content-hidden when-profile="book"}
+
+First, I'll tell **R** to print numbers in full decimal form instead of scientific notation. This will make them easier to read.
+
+### Scientific notations
+
+```{r set-options}
+#| warning: true
+
+# Print values in decimal form instead of scientific notation.
+
+#== disable attributes ==
+options(
+  pillar.sigfig = 5,
+  scipen = 999
+)
+```
+
+This doesn't print anything, but from now on, large numbers like timestamps will be shown in full.
+
+:::
+
+### Load packages 
+
+Now I'll load the packages for this script. They will help me read the **Excel** file, clean up and make the tables and charts.
+
+
+```{r loading-packages}
+#| echo: true
+#| output: false
+#| results: hide
+#| message: false
+#| warning: true
+
+# Load libraries.
+
+#== packages ==
+library(jsonlite)
+library(dplyr)
+library(tidyr)
+library(lubridate)
+library(gt)
+library(gtExtras)
+library(svglite)
+library(ggplot2)
+library(forcats)
+library(scales)
+library(here)
+library(sessioninfo)
+```
+
+I hid the package-loading messages to keep the script clean.
+
+::: {.content-hidden when-profile="book"}
+
+### Load utils.R 
+
+Before loading this script, I'll load the **utils.R** file with my custom plot theme and helper functions.
+
+```{r load-utils-file}
+#| warning: true
+
+# Bring in the functions in from utils.R.
+source(
+  here::here(
+    "scripts",
+    "utils.R"
+  )
+)
+```
+
+:::
+
+<br>
+
+## The data 
+
+I'm going to use my `load_raw_data()` helper function to load in the equality table, which holds an equality score for each of the 37 roles in the brief, and then take a first look at its columns and values.
+
+### Load the data
+
+```{r load-data}
+#| warning: true
+
+# Load in the equality table.
+
+#== assign data load function ==
+equality_raw <- load_raw_data()
+
+#== access the Excel data ==
+equality_df <- equality_raw$equality
+```
+
+The helper function confirmed that the data loaded, and I've saved the equality table as equality_df so I can work with it in the rest of the script.
+
+### View data's dimensions
+
+Before looking at the values, I'll check the table's size to confirm it holds all 37 roles from the brief.
+
+```{r data-dimensions}
+#| warning: true
+
+# View the loaded data's dimensions.
+
+#== data's dimensions ==
+equality_df %>%
+  dim() %>%
+  # (Riccardo & Jaap, 2017)
+  t() %>%
+  as.data.frame() %>%
+  # (nirgrahamuk, 2020)
+  setNames(
+    c(
+      "Rows",
+      "Columns"
+    )
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Equality Table Dimension**"),
+    subtitle = md("*(records, columns)*")
+  )
+```
+
+The table has 37 rows and 4 columns, so every role in the brief is there, one row per role at each factory.
+
+::: {.content-hidden when-profile="book"}
+
+### View data's metadata
+
+```{r data-metadata}
+#| warning: true
+
+# Check under the hood of the data.
+
+#== table's metadata ==
+equality_df %>%
+  attributes()
+```
+
+The equality table loaded successfully, with **37** records and **4** columns: **"Factory"**, **"Job Role"**, **"Equality Score"** and **"Equality class"**. The names mix capital letters and spaces, so I'll clean them next. There's also already an **"Equality class"** column, which is where each role's classification belongs, so I'll check what's in it before I fill it in.
+
+<br>
+
+## Housekeeping
+
+### Normalize features
+
+Before working with the data, I'll normalize the column names with my `process_dataframe()` helper function, so they're all lowercase with underscores instead of spaces, the same style as in my Task 1 script.
+
+```{r normalize-variables}
+#| warning: true
+
+# Text normalize all the columns in the dataframe.
+
+#== normalize column names ==
+equality_df <- equality_df %>%
+  process_dataframe()
+
+#== check re-named cols ==
+equality_df %>%
+  names()
+```
+
+Great! All four columns now follow a lowercase snake_case style: **factory**, **job_role**, **equality_score** and **equality_class**.
+
+### Sanity check 
+
+Before classifying anything, I'll check each column's data type and count its missing values to confirm that the scores are stored as numbers and see whether the **"equality_class"** column has any missing entries.
+
+```{r column-check}
+#| warning: true
+
+# Check each column's type and count its missing values.
+
+#== column classes ==
+equality_df %>%
+  sapply(
+    typeof
+  )
+
+#== missing column values ==
+equality_df %>%
+  is.na() %>%
+  colSums() %>%
+  # (Riccardo & Jaap, 2017)
+  t() %>%
+  as.data.frame() %>%
+  gt() %>%
+  gt::cols_label(
+    factory = "Factories",
+    job_role = "Job Role",
+    equality_score = "Equality Score",
+    equality_class = "Equality Class"
+  ) %>%
+  gt::tab_header(
+    title = md("**Inspect Column**"),
+    subtitle = md("*missing values*")
+  )
+```
+
+From the table we see that **"factory"** and **"job_role"** are text, while **"equality_score"** is stored as a number (double), so it can be used in calculations. Fortunately, none of these three columns has missing values, however, the **"equality_class"** column is empty, with all **37** values missing, so **R** reads it as logical. That's the column I'll fill in with each role's classification.
+
+:::
+
+<br>
+
+## Analysis
+
+I'll now check how the equality scores are distributed to see their range and which classes to expect.
+
+### Spread
+
+```{r score-range}
+#| warning: true
+
+# View the spread of the equality scores.
+
+#== score summary ==
+equality_df %>%
+  pull(
+    equality_score
+  ) %>%
+  summary() %>%
+  # (Lettry, 2024)
+  tibble::enframe(
+    name = "Statistic",
+    value = "Value"
+  ) %>%
+  gt() %>%
+  gt::tab_header(
+    title = md("**Equality Scores' Spread**")
+  )
+```
+
+The scores range from **-26** to **4**, and almost all of them are negative: `three-quarters` are at **-5** or below, and only a few roles score above 0. The `median` is **-10**, so half the roles already sit right at the edge of *"Fair"* or worse. A `quarter` of the roles score **-19** or lower, and the `minimum` of **-26** tells me at least some roles will be *"Highly Discriminative"*.
+
+### Classify 
+
+To fill in the **"equality_class"** column, I'll apply the same rule I used in the **Excel** file when I completed this task on Forage. I'll take each score's distance from 0, ignoring whether it's positive or negative. Recall that a distance of **10** or less is **"Fair"**, **20** or less is **"Unfair"**, and anything more is **"Highly Discriminative"**. Then I'll count how many roles fall into each class.
+
+```{r classify-roles}
+#| warning: true
+
+# Classify each role by its equality, then count the classes.
+
+#== fill in equality class ==
+equality_df <- equality_df %>%
+  mutate(
+    # (Wickham, 2026)
+    equality_class = case_when(
+      abs(equality_score) <= 10 ~ "Fair",
+      abs(equality_score) <= 20 ~ "Unfair",
+      .default = "Highly Discriminative"
+    )
+  )
+
+#== display results ==
+equality_df %>%
+  gt() %>%
+  gt::cols_label(
+    factory = "Factories",
+    job_role = "Job Role",
+    equality_score = "Equality Score",
+    equality_class = "Equality Class"
+  ) %>%
+  gt::tab_header(
+    title = md("**Classified Equality Class Column**")
+  )
+
+#== count each class ==
+equality_df %>%
+  count(
+    equality_class
+  ) %>%
+  gt() %>%
+  gt::cols_label(
+    equality_class = "Class",
+    n = "Counts"
+  ) %>%
+  gt::tab_header(
+    title = md("**Equality Class Category Counts**")
+  )
+```
+
+The counts match the result I submitted on Forage: **19** roles are **"Fair"**, **11** are **"Unfair"**, and **7** are **"Highly Discriminative"**. All seven **"Highly Discriminative"** roles have negative scores, ranging from **-21** to **-26**, and none are at the Berlin factory.
+
+<br>
+
+## Going beyond 
+
+Going beyond the classification, I'll count how many roles fall into each class at each factory and work out each factory's average score, to see which locations have the most serious pay equality concerns.
+
+### By factory 
+
+```{r factory-breakdown}
+#| warning: true
+
+# Count each class and average the scores per factory.
+
+#== classes per factory ==
+factory_scores <- equality_df %>%
+  summarise(
+    roles = n(),
+    highly_discriminative = sum(
+      equality_class == "Highly Discriminative"
+    ),
+    unfair = sum(
+      equality_class == "Unfair"
+    ),
+    fair = sum(
+      equality_class == "Fair"
+    ),
+    avg_score = round(
+      mean(
+        equality_score
+      ),
+      1
+    ),
+    .by = factory
+  ) %>%
+  arrange(
+    desc(
+      highly_discriminative
+    )
+  )
+
+#== display results ==
+factory_scores %>%
+  gt() %>%
+  gt::cols_label(
+    factory = "Factory",
+    roles = "Roles",
+    highly_discriminative = "Highly Discriminative",
+    unfair = "Unfair",
+    fair = "Fair",
+    avg_score = "Average Score"
+  ) %>%
+  gt::cols_align(
+    align = "left",
+    columns = highly_discriminative
+  ) %>%
+  gt::tab_header(
+    title = md("**Class & Average per Factory**")
+  )
+```
+
+Meiyo and Seiko have the most serious concerns, each with 3 *"Highly Discriminative"* roles. Meiyo has the lowest average score **(-14.4)**, followed by Seiko **(-12.6)**. Shenzhen has 1 *"Highly Discriminative"* role and an average of **-10.0**. Berlin is the only factory with none, and its average is closest to 0 **(-5.5)**. Every factory's average is negative, so the gap leans the same way across all four locations.
+
+### By job role
+
+Next, I'll look at the same scores by job role across all four factories, to see whether the most serious concerns are concentrated at certain levels.
+
+```{r role-breakdown}
+#| warning: true
+
+# Average the scores and count classes per job role.
+
+#== scores per job role ==
+role_classes <- equality_df %>%
+  summarise(
+    factories = n(),
+    highly_discriminative = sum(
+      equality_class == "Highly Discriminative"
+    ),
+    avg_score = round(
+      mean(equality_score),
+      1
+    ),
+    .by = job_role
+  ) %>%
+  arrange(
+    avg_score
+  )
+
+#== display resaults ==
+role_classes %>%
+  gt() %>%
+  gt::cols_label(
+    job_role = "Roles",
+    factories = "Factories",
+    highly_discriminative = "Highly Discriminative",
+    avg_score = "Average Score"
+  ) %>%
+  gt::tab_header(
+    title = md("**Class & Average per Roles**")
+  )
+```
+
+The pattern is clear by level. The six management roles, from **"C-Level"** down to **"Director,"** have the lowest averages, from **-25.0** to **-14.5**, and **6** of the **7** **"Highly Discriminative"** roles are management roles. The only exception is **"Operational Support"** at Meiyo. The engineering and operator roles sit much closer to 0, and the **"Jr. Engineer"** is the only role with a positive average **(3.5)**. One caution: **"C-Level"** appears at only one factory, and **"VP"** and **"Director"** at only two, so those averages rest on very few scores.
+
+### Chart
+
+To see every score at once, I'll plot each role's score at each factory around the ideal of 0, with lines at the *"Fair"* and *"Unfair"* thresholds, so it's easy to see how far each role is from equal pay and in which direction.
+
+```{r score-chart}
+#| warning: false
+#| fig-width: 14
+#| fig-height: 10
+
+# Plot each role's score by factory, with threshold lines.
+
+#== equality score chart ==
+equality_score_plot <- equality_df %>%
+  ggplot(
+    aes(
+      x = equality_score,
+      y = fct_reorder(
+        job_role,
+        equality_score
+      ),
+      color = equality_class
+    )
+  ) +
+  geom_vline(
+    xintercept = c(
+      10,
+      -10,
+      20,
+      -20
+    ),
+    linetype = "dashed",
+    color = "grey80"
+  ) +
+  geom_vline(
+    xintercept = 0,
+    color = "grey40"
+  ) +
+  geom_point(
+    size = 3
+  ) +
+  scale_color_manual(
+    values = c(
+      "Fair" = "#7EBD01",
+      "Unfair" = "#5A0887",
+      "Highly Discriminative" = "#CB0101"
+    )
+  ) +
+  facet_wrap(
+    ~factory
+  ) +
+  labs(
+    title = "Job Roles per Factory",
+    subtitle = "with Equality Class Rankings",
+    x = "Equality Score",
+    y = NULL,
+    color = "Classes"
+  ) +
+  theme_minimal() +
+  ggplot_theme
+
+#== display figure 4 ==
+equality_score_plot
+```
+
+::: {.content-hidden when-profile="book"}
+
+```{r save-score-chart}
+#| warning: true
+
+# Save the plot of each roles score per factory.
+
+#== save figure ==
+ggsave(
+  filename = here::here(
+    "images",
+    "public",
+    "fig_4.png"
+  ),
+  plot = equality_score_plot,
+  width = 14,
+  height = 10
+)
+```
+
+:::
+
+Almost every point sits to the left of 0, and none reach past +10, so where a pay gap exists, it leans the same way at every factory. In each panel, the management roles are furthest from 0, while the engineering roles cluster close to it. Berlin is the only factory with no point outside the outermost dashed lines. However, Meiyo and Seiko each have three *"Highly Discriminative"*.
+
+<br>
+
+## Conclusion 
+
+In conclusion, recreating my Forage classification in R produced the same results: **19** roles are **"Fair,"** **11** are **"Unfair,"** and **7** are **"Highly Discriminative"**. Nearly every score is below 0, ranging from **-26** to **4**, indicating that where pay is unequal, the pattern is consistent across the company.
+
+Management roles at Meiyo and Seiko show the most significant pay equality concerns. Each factory has 3 *"Highly Discriminative"* roles and the lowest average scores, **-14.4** at Meiyo and **-12.6** at Seiko. Six of the 7 *"Highly Discriminative"* roles are in management. The lowest scores are Meiyo's *"VP"* **(-26)** and *"C-Level"* **(-25)**, and Seiko's *"Jr. Manager"* **(-24)**. Berlin is the only factory with no *"Highly Discriminative"* roles, while engineering roles are close to 0 at every location.
+
+It's worth noting that the data has several limitations. Each role at each factory has a single score, with no salary or headcount information, so I cannot determine how many employees are affected or quantify the pay gaps. *"C-Level"* appears at only one factory, while *"VP"* and *"Director"* appear at two, so their averages are based on very few scores. The available materials also do not identify which gender a negative score favors, so I describe the direction without specifying a gender.
+
+I recommend that Macora begin by reviewing the 7 *"Highly Discriminative"* roles, focusing first on management at Meiyo and Seiko and including Meiyo's *"Operational Support"* as the one non-management case. To measure the gaps accurately, I would also request salary and headcount data by gender for each role. A follow-up analysis could then show how many employees are affected and by how much.
+
+<br>
+
+::: {.content-hidden when-profile="book"}
+
+## Miscellaneous
+
+### Package versions
+
+To make this script reproducible, I'll list the version of each package it uses.
+
+```{r forensic-package-list}
+# Produce the package list that are included in this script.
+
+#== display package versions ==
+sapply(
+  c(
+    "jsonlite",
+    "dplyr",
+    "tidyr",
+    "lubridate",
+    "gt",
+    "gtExtras",
+    "svglite",
+    "ggplot2",
+    "forcats",
+    "scales",
+    "here",
+    "sessioninfo"
+  ),
+  function(p) {
+    as.character(
+      packageVersion(p)
+    )
+  }
+)
+```
+
+These are the versions this script was run with, which renv also records in renv.lock.
+
+<br>
+
+### Session
+
+Last, I'll print the session details, so anyone rerunning this script can compare their setup to mine.
+
+```{r forensic-session}
+# View comprehensive script summary and metadata.
+
+#== enhanced method ==
+sessioninfo::session_info()
+```
+
+<br>
+
+:::
