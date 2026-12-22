@@ -1,0 +1,97 @@
+<br>
+
+<br>
+
+# Welcome {.unnumbered}
+
+::: {.lead}
+This book presents my work on Deloitte Australia’s Data Analytics job simulation on Forage. I helped Deloitte's client, Macora Industries, investigate two challenges: assembly-line interruptions and concerns about pay equity. I completed both tasks on Forage using Tableau and Apple Numbers, then recreated and extended the analyses in Positron with R and Quarto.
+
+Each chapter covers one task. The Telemetry Analysis examines a month of machine messages from four factories to identify where and why breakdowns occurred most often. The Forensic Technology analysis classifies 37 job roles by equality score to identify the roles and locations with the most serious pay concerns. Each chapter concludes with findings and recommendations for Macora.
+
+The data is from the Forage simulation and is not included in this book or its repository, in accordance with Forage's Terms of Use. The code, charts, and findings are my own work.
+
+:::
+
+<br>
+
+[![Photo by Roman on Unsplash](./images/deloitte_building_exterior.webp "Entrance of Deloitte office")](https://unsplash.com/photos/man-walks-towards-deloitte-building-entrance-ZOu3IzCxWsE){target="_blank"}
+
+<br>
+
+## Scope
+
+::: {.card style="border-top: none; border-bottom: none;"}
+
+::: {.lead}
+In scope
+:::
+
+- Recreating both Forage tasks in R: downtime by factory and machine type (Task 1), and the equality classification (Task 2).
+- Going beyond each task: laser equipment's share of downtime and a temperature check (Task 1), and breakdowns by factory and job role (Task 2).
+- Conclusions and recommendations for Macora, based only on the data provided in the simulation.
+
+:::
+
+::: {.card style="border-top: none;"}
+
+<br>
+
+::: {.lead}
+Out of scope
+:::
+
+- *Why* machines failed or *why* pay gaps exist, because the data records machine status and equality scores, not causes.
+- When breakdowns happened, because the telemetry timestamps repeat and can't place downtime within the month.
+- Salary amounts, headcounts, and which gender a negative score favors, because none of these are in the equality table.
+
+:::
+
+<br>
+
+<br>
+
+## What's Included
+
+::: {.card style="border-left: none; border-top: none; border-right: none;"}
+`Telemetry Analysis`
+: explore and plot the telemetry data
+
+`Forensic Technology`
+: investigate into unfair pay
+
+`References`
+: the sources cited in the scripts
+:::
+
+<br>
+
+<br>
+
+## Getting Started
+
+<br>
+
+#### Telemetry Notebook
+
+::: {.lead appearance="simple"}
+Let's start with the Telemetry Analysis. Macora's client, *Daikibo*, used a data unification algorithm to convert all the telemetry data collected from its four factories into a single JSON file:
+
+- Daikibo Factory Meiyo (Tokyo, Japan)
+- Daikibo Factory Seiko (Osaka, Japan)
+- Daikibo Berlin (Berlin, Germany)
+- Daikibo Shenzhen (Shenzhen, China)
+
+:::
+
+<br>
+
+---
+
+[Begin Here >>](telemetry.qmd){.btn .btn-primary .btn-sm}
+
+<br>
+
+#### Project Repository
+
+[Project's GitHub Repository](https://github.com/MarcellaHarr/forage-deloitte-macora){.btn .btn-outline-secondary .btn-sm target="_blank"}

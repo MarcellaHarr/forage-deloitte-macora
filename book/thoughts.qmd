@@ -1,0 +1,36 @@
+# Final Thoughts {.unnumbered}
+
+<br>
+
+[![Photo by Roman on Unsplash](./images/deloitte_building_exterior.webp "Entrance of Deloitte office")](https://unsplash.com/photos/man-walks-towards-deloitte-building-entrance-ZOu3IzCxWsE){target="_blank"}
+
+<br>
+
+::: {.lead}
+Across both tasks, the data pointed Macora to a few specific problems rather than company-wide ones: one kind of machine on the assembly lines, and one group of roles in pay.
+:::
+
+### Key Findings
+
+::: {.card style="border-top: none;"}
+- **Factory downtime:** Seiko had the most downtime (480 minutes), all from its LaserWelder, just ahead of Shenzhen (420 minutes).
+- **Biggest cause of interruptions:** laser equipment caused 88.3% of all downtime across Seiko, Shenzhen, and Meiyo.
+- **Pay equality:** 7 of 37 roles are Highly Discriminative, and 6 of them are in management, concentrated at Meiyo and Seiko.
+- **Direction:** almost every equality score is below 0, so where pay is unequal, the gap leans the same way across the company.
+:::
+
+<br>
+
+### Recommendations
+
+::: {.card style="border-top: none;"}
+- Inspect and service the laser machines first, starting with Seiko's LaserWelder and Shenzhen's LaserCutter.
+- Review pay for the 7 Highly Discriminative roles, starting with management at Meiyo and Seiko.
+- Collect the data needed to explain *why*: failure reasons with each unhealthy status, fixed timestamps, and salary and headcount data by gender.
+:::
+
+<br>
+
+::: {.lead appearance="simple"}
+Recreating these tasks in R allowed me to verify my original Forage results and extend the analysis beyond what the tools permitted at the time. The key lesson was that a dataset’s limitations matter as much as its findings: they help the client determine what to ask for next.
+:::

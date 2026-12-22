@@ -1,0 +1,14 @@
+# Telemetry Analysis {.unnumbered}
+
+::: {.lead}
+Factory & Machine Downtimes
+:::
+
+```{r setup-telemetry}
+#| include: false
+
+#== set project root for here() ==
+here::i_am("book/telemetry.qmd")
+```
+
+{{< include _telemetry.qmd >}}

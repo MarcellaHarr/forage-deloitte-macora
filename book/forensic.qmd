@@ -1,0 +1,14 @@
+# Forensic Technology {.unnumbered}
+
+::: {.lead}
+Gender Pay Inequality
+:::
+
+```{r setup-forensic}
+#| include: false
+
+#== set project root for here() ==
+here::i_am("book/forensic.qmd")
+```
+
+{{< include _forensic.qmd >}}
