@@ -1,0 +1,41 @@
+# Forage book project
+
+project:
+  type: book
+  output-dir: _book
+  pre-render: R/make-partials.R
+
+profile:
+  default: book
+
+book:
+  title: "Deloitte Data Analytics Job Simulation"
+  subtitle: "Macora Industries: Factory Downtimes & Pay Inequality"
+  author: "Marcella Harris"
+  date: today
+  # repo-url: https://github.com/MarcellaHarr/forage-deloitte-macora
+  search:
+    copy-button: true
+  chapters:
+    - index.qmd
+    - telemetry.qmd
+    - forensic.qmd
+    - thoughts.qmd
+    - references.qmd
+
+bibliography: ../citation/references.bib
+csl: ../citation/apa-numeric-superscript-brackets.csl
+
+format:
+  html:
+    theme:
+      light: [lux, ../styles/custom_styles.scss]
+      dark: slate
+    code-block-bg: true
+    code-block-border-left: "#e9b197"
+    toc: true
+    toc-depth: 3
+    code-copy: true
+
+execute:
+  freeze: auto
