@@ -13,7 +13,7 @@ book:
   subtitle: "Macora Industries: Factory Downtimes & Pay Inequality"
   author: "Marcella Harris"
   date: today
-  # repo-url: https://github.com/MarcellaHarr/forage-deloitte-macora
+  repo-url: https://github.com/MarcellaHarr/forage-deloitte-macora
   search:
     copy-button: true
   chapters:
